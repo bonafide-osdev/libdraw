@@ -1,0 +1,5 @@
+libdraw draws into memory: rectangles, pictures and text. It doesn't know about windows, or screens' drivers, so
+anything that needs to draw can use it, and it can be tested on Linux (test/go.sh). lib's draw/draw.h says what there is.
+
+The text's font is Spleen 2.1.0, by Frederic Cambus: https://github.com/fcambus/spleen. The files in font/ are
+as they were there, and font/LICENSE is their licence (BSD, 2 clauses). font.awk makes the part of them that we use into C.
