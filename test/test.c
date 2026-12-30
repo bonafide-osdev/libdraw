@@ -14,7 +14,7 @@
 #define HEIGHT 47
 #define ROW 64 // (the rest of each row isn't in the picture, so it mustn't change)
 
-static draw_colour ours[HEIGHT * ROW], right[HEIGHT * ROW], other[HEIGHT * ROW], before[HEIGHT * ROW];
+static draw_colour ours[HEIGHT * ROW], right[HEIGHT * ROW], other[HEIGHT * ROW], see_through[HEIGHT * ROW], before[HEIGHT * ROW];
 
 static int between(int low, int high){
 	return low + rand() % (high - low + 1);
@@ -26,6 +26,25 @@ static draw_colour some_colour(void){
 
 static bool inside(int x, int y){
 	return x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT;
+}
+
+// Some of this is solid, some isn't there at all, and the rest is in between
+static draw_colour some_clear(void){
+	const u32 solid = (rand() % 3 == 0) ? 255 : (rand() % 2) ? rand() % 256 : 0;
+	draw_colour result = solid << 24;
+	for(int shift = 0; shift < 24; shift += 8) result |= (rand() % 256 * solid / 255) << shift;
+	return result;
+}
+
+static draw_colour blended(draw_colour behind, draw_colour colour){
+	if(colour >> 24 == 255) return colour;
+	if(colour == 0) return behind;
+	draw_colour result = 0;
+	for(int shift = 0; shift < 24; shift += 8){
+		const double sum = (colour >> shift & 0xFF) + (behind >> shift & 0xFF) * (255 - (colour >> 24)) / 255.0;
+		result |= (draw_colour)((sum > 255) ? 255 : sum + 0.499999) << shift;
+	}
+	return result;
 }
 
 static void check(const char *what, int time){
@@ -117,9 +136,11 @@ int main(int argc, char **argv){
 	if(argc != 4) return 2;
 	srand(atoi(argv[2]));
 	const draw_picture us = { ours, WIDTH, HEIGHT, ROW }, them = { other, WIDTH, HEIGHT, ROW };
+	const draw_picture clear = { see_through, WIDTH, HEIGHT, ROW };
 	for(int i = 0; i < HEIGHT * ROW; i++){
 		ours[i] = right[i] = some_colour();
 		other[i] = some_colour();
+		see_through[i] = some_clear();
 	}
 	for(int time = 0; time < atoi(argv[3]); time++){
 		const int x = between(-30, WIDTH + 5), y = between(-30, HEIGHT + 5), w = between(-2, WIDTH + 30), h = between(-2, HEIGHT + 30);
@@ -136,6 +157,15 @@ int main(int argc, char **argv){
 			if(inside(fx + i, fy + j) && inside(x + i, y + j)) right[(fy + j) * ROW + fx + i] = (same ? before : other)[(y + j) * ROW + x + i];
 		}
 		check(same ? "draw_copy, in one picture" : "draw_copy", time);
+
+		draw_blend(&us, fx, fy, &clear, x, y, w, h);
+		for(int j = 0; j < h; j++) for(int i = 0; i < w; i++){
+			if(inside(fx + i, fy + j) && inside(x + i, y + j)){
+				draw_colour *at = &right[(fy + j) * ROW + fx + i];
+				*at = blended(*at, see_through[(y + j) * ROW + x + i]);
+			}
+		}
+		check("draw_blend", time);
 
 		const draw_font *font = (rand() % 2) ? &font_8x16 : &font_12x24;
 		char text[4];
